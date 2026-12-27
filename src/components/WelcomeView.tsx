@@ -4,6 +4,7 @@ import { STUDIO_IMAGES } from '../lib/types';
 
 interface WelcomeViewProps {
   onSignIn: () => Promise<void>;
+  onCancelSignIn?: () => void;
   onOpenSupport: () => void;
   authError: string | null;
   signingIn: boolean;
@@ -11,6 +12,7 @@ interface WelcomeViewProps {
 
 export function WelcomeView({
   onSignIn,
+  onCancelSignIn,
   onOpenSupport,
   authError,
   signingIn,
@@ -98,13 +100,23 @@ export function WelcomeView({
                 <span>{signingIn ? 'Connecting...' : 'Sign In with Google'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={onOpenSupport}
-                className="px-4 py-3 text-sm text-[#6E5A4E] hover:text-[#2E231D] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Need immediate support?
-              </button>
+              {signingIn && onCancelSignIn ? (
+                <button
+                  type="button"
+                  onClick={onCancelSignIn}
+                  className="px-4 py-3 text-sm text-[#6E5A4E] hover:text-[#2E231D] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenSupport}
+                  className="px-4 py-3 text-sm text-[#6E5A4E] hover:text-[#2E231D] underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Need immediate support?
+                </button>
+              )}
             </div>
 
             {authError && (

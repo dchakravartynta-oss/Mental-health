@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
+  getAuthErrorMessage,
   isQuotaExceededError,
   signInWithGoogle,
   signOutUser,
@@ -121,20 +122,40 @@ function HearthApp() {
   }, [showToast]);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
+    // Safety fallback so a slow/blocked IndexedDB check inside an iframe never traps users on splash
+    const fallbackTimer = window.setTimeout(() => {
       setAuthReady(true);
-      if (nextUser) {
-        void loadWorkspaceData(nextUser);
-      } else {
-        setSessions([]);
-        setActiveSessionId(null);
-        setMessages([]);
-        setJournalEntries([]);
-        setCheckins([]);
+    }, 1800);
+
+    const unsub = onAuthStateChanged(
+      auth,
+      (nextUser) => {
+        window.clearTimeout(fallbackTimer);
+        setUser(nextUser);
+        setAuthReady(true);
+        if (nextUser) {
+          setSigningIn(false);
+          setAuthError(null);
+          void loadWorkspaceData(nextUser);
+        } else {
+          setSessions([]);
+          setActiveSessionId(null);
+          setMessages([]);
+          setJournalEntries([]);
+          setCheckins([]);
+        }
+      },
+      (err) => {
+        window.clearTimeout(fallbackTimer);
+        console.error('Auth state error:', err);
+        setAuthReady(true);
+        setAuthError(getAuthErrorMessage(err));
       }
-    });
-    return unsub;
+    );
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsub();
+    };
   }, [loadWorkspaceData]);
 
   // Fetch messages when active session changes
@@ -174,19 +195,29 @@ function HearthApp() {
     };
   }, [user, activeSessionId, showToast]);
 
+  const signInAttemptRef = useRef(0);
+
   const handleSignIn = async () => {
+    const attemptId = ++signInAttemptRef.current;
     setSigningIn(true);
     setAuthError(null);
     try {
       await signInWithGoogle();
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code !== 'auth/popup-closed-by-user') {
-        setAuthError('Sign-in could not be completed. Please allow popups and try again.');
-      }
+      if (signInAttemptRef.current !== attemptId) return;
+      console.error('Google sign-in error:', err);
+      const msg = getAuthErrorMessage(err);
+      if (msg) setAuthError(msg);
     } finally {
-      setSigningIn(false);
+      if (signInAttemptRef.current === attemptId) {
+        setSigningIn(false);
+      }
     }
+  };
+
+  const handleCancelSignIn = () => {
+    signInAttemptRef.current += 1;
+    setSigningIn(false);
   };
 
   const handleSignOut = async () => {
@@ -499,6 +530,7 @@ function HearthApp() {
       <>
         <WelcomeView
           onSignIn={handleSignIn}
+          onCancelSignIn={handleCancelSignIn}
           onOpenSupport={() => setSupportOpen(true)}
           authError={authError}
           signingIn={signingIn}
