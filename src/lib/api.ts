@@ -28,12 +28,15 @@ export async function streamSupportiveReply(
   });
 
   if (!response.ok || !response.body) {
-    let message = 'I could not reach the listening service right now. Please try again.';
+    let message =
+      response.status === 404
+        ? 'The listening service endpoint (/api/chat) was not found. Make sure API routes are deployed and GEMINI_API_KEY is set.'
+        : 'I could not reach the listening service right now. Please try again.';
     try {
       const errData = (await response.json()) as { error?: string };
       if (errData.error) message = errData.error;
     } catch {
-      // Fallback to default message
+      // Non-JSON response; keep status-aware fallback message
     }
     handlers.onError(message);
     return;
@@ -110,13 +113,22 @@ export async function summarizeSession(
     body: JSON.stringify({ messages }),
   });
 
-  const data = (await response.json()) as {
+  let data: {
     title?: string;
     summary?: string;
     gentleTakeaway?: string;
     journalPrompt?: string;
     error?: string;
-  };
+  } = {};
+  try {
+    data = (await response.json()) as typeof data;
+  } catch {
+    throw new Error(
+      response.status === 404
+        ? 'The session summary endpoint (/api/session/summarize) was not found.'
+        : 'Could not summarize this session right now.'
+    );
+  }
 
   if (!response.ok) {
     throw new Error(data.error || 'Could not summarize this session right now.');
@@ -140,7 +152,16 @@ export async function fetchJournalPrompt(
     body: JSON.stringify({ mood, previousPrompt }),
   });
 
-  const data = (await response.json()) as { prompt?: string; error?: string };
+  let data: { prompt?: string; error?: string } = {};
+  try {
+    data = (await response.json()) as typeof data;
+  } catch {
+    throw new Error(
+      response.status === 404
+        ? 'The journal prompt endpoint (/api/journal/prompt) was not found.'
+        : 'Could not load a new prompt right now.'
+    );
+  }
   if (!response.ok || !data.prompt) {
     throw new Error(data.error || 'Could not load a new prompt right now.');
   }
