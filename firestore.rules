@@ -1,0 +1,180 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSessionMood(val) {
+      return val is string && val in ['heavy', 'anxious', 'tired', 'restless', 'okay', 'grateful', 'unset'];
+    }
+
+    function isJournalMood(val) {
+      return val is string && val in ['heavy', 'anxious', 'tired', 'restless', 'okay', 'grateful', 'calm', 'hopeful', 'unset'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'email', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'email', 'photoUrl', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 1 && data.email.size() <= 200
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTherapySession(data) {
+      return data.keys().hasAll(['title', 'entryMood', 'messageCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'entryMood', 'summary', 'gentleTakeaway', 'messageCount', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isSessionMood(data.entryMood)
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 1200))
+        && (!('gentleTakeaway' in data) || (data.gentleTakeaway is string && data.gentleTakeaway.size() <= 500))
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionMessage(data) {
+      return data.keys().hasAll(['role', 'content', 'supportSuggested', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['role', 'content', 'supportSuggested', 'ownerId', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && data.supportSuggested is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll(['title', 'content', 'mood', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'content', 'mood', 'promptUsed', 'linkedSessionId', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 15000
+        && isJournalMood(data.mood)
+        && (!('promptUsed' in data) || (data.promptUsed is string && data.promptUsed.size() <= 400))
+        && (!('linkedSessionId' in data) || (data.linkedSessionId is string && isValidId(data.linkedSessionId)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroundingCheckin(data) {
+      return data.keys().hasAll(['activityType', 'detail', 'moodAfter', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['activityType', 'detail', 'moodAfter', 'note', 'ownerId', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.activityType is string && data.activityType in ['breathing', 'sensory', 'body_scan', 'mood']
+        && data.detail is string && data.detail.size() <= 120
+        && isJournalMood(data.moodAfter)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 1200))
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      // Allow owner to check existence of their own profile doc on first sign-in without null dereference.
+      allow get: if isOwner(userId) && isValidId(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(sessionId)
+          && isValidTherapySession(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(sessionId)
+          && isValidTherapySession(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['entryMood', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'gentleTakeaway', 'title', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isOwner(userId)
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && isValidSessionMessage(incoming())
+            && incoming().createdAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+          allow delete: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId) && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      match /journal/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(entryId)
+          && isValidJournalEntry(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(entryId)
+          && isValidJournalEntry(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'mood', 'promptUsed', 'linkedSessionId', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /checkins/{checkinId} {
+        allow get: if isOwner(userId) && isValidId(checkinId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(checkinId)
+          && isValidGroundingCheckin(incoming())
+          && incoming().createdAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(checkinId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

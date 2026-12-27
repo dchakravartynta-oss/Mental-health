@@ -1,0 +1,6 @@
+{
+  "name": "Hearth — Online Supportive Listening Studio",
+  "description": "A warm, private online therapy studio centered on open supportive listening, interactive grounding tools, a reflective journal, and saved session history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

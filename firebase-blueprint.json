@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile record for an authenticated Hearth user.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User display name shown inside the private workspace."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Verified account email address (PII, owner-only)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL from Google Sign-In."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID owning this profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["displayName", "email", "ownerId", "createdAt", "updatedAt"]
+    },
+    "TherapySession": {
+      "title": "TherapySession",
+      "description": "Metadata and optional gentle recap for a private listening session.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Short human-readable session title."
+        },
+        "entryMood": {
+          "type": "string",
+          "enum": ["heavy", "anxious", "tired", "restless", "okay", "grateful", "unset"],
+          "description": "Optional feeling selected at the start of the session."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Optional warm summary generated on request."
+        },
+        "gentleTakeaway": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional single-sentence takeaway from the session."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Count of messages recorded inside the session subcollection."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID owning this session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session began."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest activity."
+        }
+      },
+      "required": ["title", "entryMood", "messageCount", "ownerId", "createdAt", "updatedAt"]
+    },
+    "SessionMessage": {
+      "title": "SessionMessage",
+      "description": "Individual message turn within a listening session.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Speaker role."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "Plain text message content."
+        },
+        "supportSuggested": {
+          "type": "boolean",
+          "description": "True when crisis support resources were gently surfaced beneath this message."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID owning this message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was stored."
+        }
+      },
+      "required": ["role", "content", "supportSuggested", "ownerId", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Private personal reflection or journal note.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Entry title."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15000,
+          "description": "Body of the journal reflection."
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["heavy", "anxious", "tired", "restless", "okay", "grateful", "calm", "hopeful", "unset"],
+          "description": "Optional mood label for filtering."
+        },
+        "promptUsed": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional reflection prompt that inspired this entry."
+        },
+        "linkedSessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional ID of the listening session this reflection came from."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID owning this journal entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest edit."
+        }
+      },
+      "required": ["title", "content", "mood", "ownerId", "createdAt", "updatedAt"]
+    },
+    "GroundingCheckin": {
+      "title": "GroundingCheckin",
+      "description": "Record of a completed breathing exercise, sensory grounding, body scan, or quick mood check-in.",
+      "type": "object",
+      "properties": {
+        "activityType": {
+          "type": "string",
+          "enum": ["breathing", "sensory", "body_scan", "mood"],
+          "description": "Kind of grounding practice."
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Practice rhythm or brief label (e.g., Box breathing, 5-4-3-2-1)."
+        },
+        "moodAfter": {
+          "type": "string",
+          "enum": ["heavy", "anxious", "tired", "restless", "okay", "grateful", "calm", "hopeful", "unset"],
+          "description": "How the person felt afterward."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Optional short reflection note."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth UID owning this check-in."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when logged."
+        }
+      },
+      "required": ["activityType", "detail", "moodAfter", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile documents."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TherapySession" },
+      "description": "Private listening sessions owned by the user."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SessionMessage" },
+      "description": "Individual conversation turns belonging to a user session."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Personal journal reflections owned by the user."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/GroundingCheckin" },
+      "description": "Completed grounding practices and mood check-ins."
+    }
+  }
+}
